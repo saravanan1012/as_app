@@ -3,7 +3,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import AuthUser, default_redirect, get_current_user, get_vendor_ctx
+from app.api.deps import (
+    AuthUser,
+    default_redirect,
+    get_current_user,
+    get_current_user_optional,
+    get_vendor_ctx,
+)
 from app.config import get_settings
 from app.core.phone import looks_like_email, phone_lookup_variants
 from app.core.responses import error, success
@@ -98,16 +104,19 @@ def logout():
 
 @router.get("/me")
 def me(
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
     vctx: VendorContext = Depends(get_vendor_ctx),
 ):
+    """Session probe — guests get 200 + data null (not 401) so the SPA can stay quiet."""
+    if not user:
+        return success("OK", None)
     store_enabled = False
     if vctx.vendor and isinstance(vctx.vendor.settings, dict):
         store_enabled = bool(vctx.vendor.settings.get("features", {}).get("store_enabled"))
     db_user = db.get(User, user.id)
     if not db_user:
-        return error("Unauthorized", status_code=401)
+        return success("OK", None)
     return success(
         "OK",
         _user_payload(db_user, user.permissions, store_enabled),

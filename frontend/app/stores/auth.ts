@@ -34,8 +34,8 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchMe() {
     const { api } = useApi()
     try {
-      const res = await api<AuthUser>('/auth/me')
-      user.value = res.data
+      const res = await api<AuthUser | null>('/auth/me')
+      user.value = res.data ?? null
     } catch {
       user.value = null
     } finally {
