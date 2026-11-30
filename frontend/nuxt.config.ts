@@ -20,7 +20,8 @@ export default defineNuxtConfig({
     public: {
       apiBase: process.env.NUXT_PUBLIC_API_BASE || '/api',
       vendorSlug: process.env.NUXT_PUBLIC_VENDOR_SLUG || 'as-demo',
-      appUrl: process.env.NUXT_PUBLIC_APP_URL || 'http://localhost:3000'
+      appUrl: process.env.NUXT_PUBLIC_APP_URL || 'http://localhost:3000',
+      metaPixelId: process.env.NUXT_PUBLIC_META_PIXEL_ID || '908667085606604'
     }
   },
 
@@ -28,7 +29,17 @@ export default defineNuxtConfig({
     routeRules: {
       '/api/**': {
         proxy: `${process.env.NUXT_API_PROXY || 'http://localhost:8000'}/api/**`
-      }
+      },
+      '/admin/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+      '/platform/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+      '/b2b/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+      '/login': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+      '/reset-password': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+      '/store/cart': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+      '/store/checkout': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+      '/store/orders': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+      '/store/register': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+      '/sitemap.xml': { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=3600' } }
     }
   },
 
@@ -36,7 +47,11 @@ export default defineNuxtConfig({
     head: {
       htmlAttrs: { lang: 'en' },
       title: 'AS Signature',
-      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+      titleTemplate: '%s',
+      meta: [
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        { name: 'theme-color', content: '#1a1510' }
+      ],
       link: [
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
         { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },

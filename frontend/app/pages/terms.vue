@@ -5,10 +5,11 @@ const WHATSAPP_DISPLAY = '+91 70109 70849'
 const WHATSAPP_URL = 'https://wa.me/917010970849'
 const SUPPORT_EMAIL = 'premaagency18@gmail.com'
 
-useSeoMeta({
+usePageSeo({
   title: () => `Terms & Conditions · ${vendor.brandName}`,
   description: () =>
-    `Terms & Conditions for visiting ${vendor.brandName} and purchasing our products online.`
+    `Terms & Conditions for visiting ${vendor.brandName} and purchasing our products online.`,
+  path: '/terms'
 })
 </script>
 

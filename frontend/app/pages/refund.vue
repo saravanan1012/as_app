@@ -5,10 +5,11 @@ const WHATSAPP_DISPLAY = '+91 70109 70849'
 const WHATSAPP_URL = 'https://wa.me/917010970849'
 const SUPPORT_EMAIL = 'premaagency18@gmail.com'
 
-useSeoMeta({
+usePageSeo({
   title: () => `Refund & Return Policy · ${vendor.brandName}`,
   description: () =>
-    `Refund and return rules for ${vendor.brandName} orders — hygiene products, damaged or incorrect items, and how to contact support.`
+    `Refund and return rules for ${vendor.brandName} orders — hygiene products, damaged or incorrect items, and how to contact support.`,
+  path: '/refund'
 })
 </script>
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ middleware: ['store-enabled'] })
+useNoIndex(() => 'Register · AS Signature')
 
 const auth = useAuthStore()
 const name = ref('')

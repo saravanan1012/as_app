@@ -13,6 +13,51 @@ const highlights = computed(() => productsRes.value?.data?.data || [])
 const heroVideoEl = ref<HTMLVideoElement | null>(null)
 const videoReady = ref(false)
 
+const seoDescription = computed(() =>
+  vendor.blurb
+  || vendor.tagline
+  || `${vendor.brandName} — plant-based essentials and organic care. Shop online or explore our products.`
+)
+
+usePageSeo({
+  title: () => `${vendor.brandName} | Organic care & plant-based essentials`,
+  description: () => seoDescription.value,
+  path: '/',
+  image: landingHeroPoster
+})
+
+useHead(() => ({
+  script: [
+    {
+      key: 'ld-website',
+      type: 'application/ld+json',
+      innerHTML: JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'WebSite',
+        name: vendor.brandName,
+        url: absoluteUrl('/'),
+        description: seoDescription.value,
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: `${absoluteUrl('/products')}?q={search_term_string}`,
+          'query-input': 'required name=search_term_string'
+        }
+      })
+    },
+    {
+      key: 'ld-organization',
+      type: 'application/ld+json',
+      innerHTML: JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'Organization',
+        name: vendor.brandName,
+        url: absoluteUrl('/'),
+        logo: absoluteUrl('/images/logo-180.png')
+      })
+    }
+  ]
+}))
+
 onMounted(() => {
   const v = heroVideoEl.value
   if (!v) return
@@ -52,12 +97,12 @@ onMounted(() => {
       </div>
 
       <div class="relative mx-auto flex min-h-[100dvh] max-w-6xl flex-col justify-end px-4 pb-16 pt-28 sm:px-6 sm:pb-24">
-        <p class="anim-rise font-display text-5xl leading-[0.95] tracking-tight text-white sm:text-7xl md:text-8xl">
+        <h1 class="anim-rise font-display text-5xl leading-[0.95] tracking-tight text-white sm:text-7xl md:text-8xl">
           {{ vendor.brandName }}
-        </p>
-        <h1 class="anim-rise-delay mt-5 max-w-xl text-lg font-medium text-gold-100 sm:text-2xl">
-          {{ vendor.tagline || 'Plant-based essentials, thoughtfully made' }}
         </h1>
+        <p class="anim-rise-delay mt-5 max-w-xl text-lg font-medium text-gold-100 sm:text-2xl">
+          {{ vendor.tagline || 'Plant-based essentials, thoughtfully made' }}
+        </p>
         <p class="anim-rise-delay-2 mt-3 max-w-md text-sm leading-relaxed text-gold-200/90 sm:text-base">
           {{ vendor.blurb || 'Explore our botanical line — crafted for daily rituals.' }}
         </p>

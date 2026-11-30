@@ -23,6 +23,14 @@ const products = computed(() => data.value?.data?.data || [])
 async function search() {
   await refresh()
 }
+
+usePageSeo({
+  title: () => `Products · ${vendor.brandName}`,
+  description: () =>
+    `Browse ${vendor.brandName} product information — ingredients, details, and online availability.`,
+  path: '/products',
+  robots: () => (q.value.trim() ? 'noindex, follow' : 'index, follow')
+})
 </script>
 
 <template>

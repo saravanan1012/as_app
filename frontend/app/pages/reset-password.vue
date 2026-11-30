@@ -1,5 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'default' })
+useNoIndex(() => 'Reset password · AS Signature')
 
 const route = useRoute()
 const { api } = useApi()

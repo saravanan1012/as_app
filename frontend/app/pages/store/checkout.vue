@@ -1,5 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ middleware: ['store-enabled', 'auth'] })
+useNoIndex(() => 'Checkout · AS Signature')
 
 const cart = useCartStore()
 const vendor = useVendorStore()

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+useNoIndex(() => 'B2B · AS Signature')
+
 const auth = useAuthStore()
 const route = useRoute()
 const open = ref(false)

@@ -108,6 +108,62 @@ function stars(n: number | null) {
   const full = Math.round(n)
   return '★'.repeat(full) + '☆'.repeat(Math.max(0, 5 - full))
 }
+
+const seoDescription = computed(() => {
+  const raw = (product.value?.description || '').replace(/\s+/g, ' ').trim()
+  if (raw) return raw.slice(0, 160)
+  return `${product.value?.name || 'Product'} from ${vendor.brandName} — plant-based care.`
+})
+
+usePageSeo({
+  title: () => product.value
+    ? `${product.value.name} · ${vendor.brandName}`
+    : `Product · ${vendor.brandName}`,
+  description: () => seoDescription.value,
+  path: () => `/products/${id.value}`,
+  image: () => product.value?.primary_image || '/images/logo-180.png',
+  robots: () => (product.value ? 'index, follow' : 'noindex, follow')
+})
+
+useHead(() => {
+  if (!product.value) return {}
+  const schema: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.value.name,
+    description: seoDescription.value,
+    image: absoluteUrl(product.value.primary_image || '/images/logo-180.png'),
+    brand: {
+      '@type': 'Brand',
+      name: vendor.brandName
+    },
+    offers: {
+      '@type': 'Offer',
+      url: absoluteUrl(`/products/${id.value}`),
+      priceCurrency: 'INR',
+      price: String(product.value.sale_price),
+      availability: outOfStock.value
+        ? 'https://schema.org/OutOfStock'
+        : 'https://schema.org/InStock'
+    }
+  }
+  if (avgRating.value != null && reviews.value.length) {
+    schema.aggregateRating = {
+      '@type': 'AggregateRating',
+      ratingValue: avgRating.value.toFixed(1),
+      reviewCount: String(reviews.value.length)
+    }
+  }
+  return {
+    script: [
+      {
+        key: 'ld-product',
+        type: 'application/ld+json',
+        innerHTML: JSON.stringify(schema)
+      }
+    ]
+  }
+})
 </script>
 
 <template>

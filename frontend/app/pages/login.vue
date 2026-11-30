@@ -1,4 +1,6 @@
 <script setup lang="ts">
+useNoIndex(() => 'Login · AS Signature')
+
 const auth = useAuthStore()
 const { resolveHome } = useRedirect()
 const identifier = ref('')

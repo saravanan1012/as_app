@@ -1,5 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ middleware: ['auth'] })
+useNoIndex(() => 'My orders · AS Signature')
 
 const { api } = useApi()
 const vendor = useVendorStore()

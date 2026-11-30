@@ -30,8 +30,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL required}
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET required}
       AUTH_URL: ${AUTH_URL:?AUTH_URL required}
-      APP_URL: ${APP_URL:-https://as.hindupanjang.com}
-      CORS_ORIGINS: ${CORS_ORIGINS:-https://as.hindupanjang.com}
+      APP_URL: ${APP_URL:-https://www.assignature.in}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://www.assignature.in}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
       DEFAULT_VENDOR_ID: ${DEFAULT_VENDOR_ID:-1}
@@ -73,6 +73,7 @@ services:
       NUXT_PUBLIC_API_BASE: /api
       NUXT_PUBLIC_VENDOR_SLUG: ${NUXT_PUBLIC_VENDOR_SLUG:-as-demo}
       NUXT_PUBLIC_APP_URL: ${NUXT_PUBLIC_APP_URL:?NUXT_PUBLIC_APP_URL required}
+      NUXT_PUBLIC_META_PIXEL_ID: ${NUXT_PUBLIC_META_PIXEL_ID:-908667085606604}
       HOST: 0.0.0.0
       PORT: "3000"
       NODE_ENV: production

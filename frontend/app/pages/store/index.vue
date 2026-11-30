@@ -132,6 +132,15 @@ function clearFilters() {
   maxPrice.value = null
   page.value = 1
 }
+
+usePageSeo({
+  title: () => `Shop online · ${vendor.brandName}`,
+  description: () =>
+    `Browse and buy ${vendor.brandName} products online — secure checkout, cart, and delivery.`,
+  path: '/store',
+  // Filter/query variants should not be indexed as separate pages
+  robots: () => (hasActiveFilters.value || page.value > 1 ? 'noindex, follow' : 'index, follow')
+})
 </script>
 
 <template>

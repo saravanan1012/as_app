@@ -1,4 +1,5 @@
 <script setup lang="ts">
+useNoIndex(() => 'Platform · AS Signature')
 </script>
 
 <template>

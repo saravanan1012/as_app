@@ -15,13 +15,15 @@ useHead({
   ]
 })
 
-// Reactive getters — do NOT call useSeoMeta inside watchEffect (causes update races).
+// Site-wide defaults; public pages override via usePageSeo.
 useSeoMeta({
   title: () => vendor.brandName,
   description: () => vendor.tagline || vendor.blurb || `${vendor.brandName} — cotton & organic care`,
   ogTitle: () => vendor.brandName,
-  ogDescription: () => vendor.tagline || vendor.blurb,
-  ogImage: '/images/logo-180.png'
+  ogDescription: () => vendor.tagline || vendor.blurb || `${vendor.brandName} — cotton & organic care`,
+  ogImage: () => absoluteUrl('/images/logo-180.png'),
+  ogSiteName: () => vendor.brandName,
+  twitterCard: 'summary_large_image'
 })
 </script>
 

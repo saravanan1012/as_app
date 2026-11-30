@@ -1,5 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ middleware: ['store-enabled'] })
+useNoIndex(() => 'Cart · AS Signature')
 
 const cart = useCartStore()
 </script>

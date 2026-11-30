@@ -88,11 +88,41 @@ function submitWhatsApp() {
   sentHint.value = 'WhatsApp opened with your message — send it to complete.'
 }
 
-useSeoMeta({
+usePageSeo({
   title: () => `Contact · ${vendor.brandName}`,
   description: () =>
-    `Contact Prema Agency / ${vendor.brandName} in Gudiyatham — call, WhatsApp, or send an enquiry.`
+    `Contact Prema Agency / ${vendor.brandName} in Gudiyatham — call, WhatsApp, or send an enquiry.`,
+  path: '/contact'
 })
+
+useHead(() => ({
+  script: [
+    {
+      key: 'ld-localbusiness',
+      type: 'application/ld+json',
+      innerHTML: JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'LocalBusiness',
+        name: `Prema Agency / ${vendor.brandName}`,
+        url: absoluteUrl('/contact'),
+        telephone: `+${PHONE_E164}`,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: '1st Floor, 55/20, Kuppanna Chetti Street, Pichanoor',
+          addressLocality: 'Gudiyatham',
+          addressRegion: 'Tamil Nadu',
+          postalCode: '632602',
+          addressCountry: 'IN'
+        },
+        geo: {
+          '@type': 'GeoCoordinates',
+          latitude: MAP_LAT,
+          longitude: MAP_LNG
+        }
+      })
+    }
+  ]
+}))
 </script>
 
 <template>

@@ -1,0 +1,17 @@
+# https://www.assignature.in/robots.txt
+User-agent: *
+Allow: /
+
+# Private / app areas
+Disallow: /admin
+Disallow: /platform
+Disallow: /b2b
+Disallow: /login
+Disallow: /reset-password
+Disallow: /store/cart
+Disallow: /store/checkout
+Disallow: /store/orders
+Disallow: /store/register
+Disallow: /api
+
+Sitemap: https://www.assignature.in/sitemap.xml

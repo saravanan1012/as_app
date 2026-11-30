@@ -2,10 +2,11 @@
 const vendor = useVendorStore()
 const lastUpdated = '31 October 2026'
 
-useSeoMeta({
+usePageSeo({
   title: () => `Privacy Policy · ${vendor.brandName}`,
   description: () =>
-    `How ${vendor.brandName} collects and uses account, order, and payment information for our online store.`
+    `How ${vendor.brandName} collects and uses account, order, and payment information for our online store.`,
+  path: '/privacy'
 })
 </script>
 

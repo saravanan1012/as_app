@@ -1,4 +1,6 @@
 <script setup lang="ts">
+useNoIndex(() => 'Admin · AS Signature')
+
 const { visible } = useAdminNav()
 const open = ref(false)
 const collapsed = ref(false)
