@@ -3,6 +3,7 @@ const route = useRoute()
 const vendor = useVendorStore()
 const auth = useAuthStore()
 const { api } = useApi()
+const abs = useAbsoluteUrl()
 const { tryAddToCart } = useCartFeedback()
 const id = computed(() => Number(route.params.id))
 
@@ -132,14 +133,14 @@ useHead(() => {
     '@type': 'Product',
     name: product.value.name,
     description: seoDescription.value,
-    image: absoluteUrl(product.value.primary_image || '/images/logo-180.png'),
+    image: abs(product.value.primary_image || '/images/logo-180.png'),
     brand: {
       '@type': 'Brand',
       name: vendor.brandName
     },
     offers: {
       '@type': 'Offer',
-      url: absoluteUrl(`/products/${id.value}`),
+      url: abs(`/products/${id.value}`),
       priceCurrency: 'INR',
       price: String(product.value.sale_price),
       availability: outOfStock.value

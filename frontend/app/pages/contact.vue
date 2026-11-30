@@ -88,6 +88,8 @@ function submitWhatsApp() {
   sentHint.value = 'WhatsApp opened with your message — send it to complete.'
 }
 
+const abs = useAbsoluteUrl()
+
 usePageSeo({
   title: () => `Contact · ${vendor.brandName}`,
   description: () =>
@@ -104,7 +106,7 @@ useHead(() => ({
         '@context': 'https://schema.org',
         '@type': 'LocalBusiness',
         name: `Prema Agency / ${vendor.brandName}`,
-        url: absoluteUrl('/contact'),
+        url: abs('/contact'),
         telephone: `+${PHONE_E164}`,
         address: {
           '@type': 'PostalAddress',

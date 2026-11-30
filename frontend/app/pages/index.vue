@@ -3,6 +3,7 @@ import { landingHeroPoster, landingHeroVideo } from '~/utils/landingMedia'
 
 const vendor = useVendorStore()
 const { api } = useApi()
+const abs = useAbsoluteUrl()
 
 const { data: productsRes } = await useAsyncData('home-products', () =>
   api<{ data: Array<{ id: number, name: string, description?: string, sale_price: number, primary_image?: string }> }>('/public/products?page_size=4')
@@ -35,11 +36,11 @@ useHead(() => ({
         '@context': 'https://schema.org',
         '@type': 'WebSite',
         name: vendor.brandName,
-        url: absoluteUrl('/'),
+        url: abs('/'),
         description: seoDescription.value,
         potentialAction: {
           '@type': 'SearchAction',
-          target: `${absoluteUrl('/products')}?q={search_term_string}`,
+          target: `${abs('/products')}?q={search_term_string}`,
           'query-input': 'required name=search_term_string'
         }
       })
@@ -51,8 +52,8 @@ useHead(() => ({
         '@context': 'https://schema.org',
         '@type': 'Organization',
         name: vendor.brandName,
-        url: absoluteUrl('/'),
-        logo: absoluteUrl('/images/logo-180.png')
+        url: abs('/'),
+        logo: abs('/images/logo-180.png')
       })
     }
   ]

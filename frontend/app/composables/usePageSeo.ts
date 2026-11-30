@@ -10,19 +10,34 @@ function resolve<T>(v: T | (() => T)): T {
   return typeof v === 'function' ? (v as () => T)() : v
 }
 
-/** Build absolute URL from site origin + path or relative media path. */
-export function absoluteUrl(pathOrUrl?: string | null): string {
+/** Site origin from runtime config — call only inside setup / plugin / middleware. */
+export function useSiteOrigin(): string {
   const config = useRuntimeConfig()
-  const origin = String(config.public.appUrl || '').replace(/\/$/, '')
-  if (!pathOrUrl) return origin || ''
+  return String(config.public.appUrl || '').replace(/\/$/, '')
+}
+
+/**
+ * Build absolute URL from origin + path.
+ * Prefer useAbsoluteUrl() in setup so Unhead resolvers never call useRuntimeConfig().
+ */
+export function absoluteUrl(pathOrUrl?: string | null, origin = ''): string {
+  const base = String(origin || '').replace(/\/$/, '')
+  if (!pathOrUrl) return base || ''
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl
   const path = pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`
-  return `${origin}${path}`
+  return `${base}${path}`
+}
+
+/** Capture origin once in setup; safe to call from Unhead / async callbacks. */
+export function useAbsoluteUrl() {
+  const origin = useSiteOrigin()
+  return (pathOrUrl?: string | null) => absoluteUrl(pathOrUrl, origin)
 }
 
 /** Page title, description, canonical, Open Graph, and optional robots. */
 export function usePageSeo(opts: PageSeoOptions) {
   const route = useRoute()
+  const abs = useAbsoluteUrl()
 
   useSeoMeta({
     title: () => resolve(opts.title),
@@ -32,11 +47,11 @@ export function usePageSeo(opts: PageSeoOptions) {
     ogType: 'website',
     ogUrl: () => {
       const path = opts.path != null ? resolve(opts.path) : route.path
-      return absoluteUrl(path)
+      return abs(path)
     },
     ogImage: () => {
       const img = opts.image != null ? resolve(opts.image) : undefined
-      return absoluteUrl(img || '/images/logo-180.png')
+      return abs(img || '/images/logo-180.png')
     },
     twitterCard: 'summary_large_image',
     robots: () => (opts.robots != null ? resolve(opts.robots) : 'index, follow')
@@ -48,7 +63,7 @@ export function usePageSeo(opts: PageSeoOptions) {
         rel: 'canonical',
         href: () => {
           const path = opts.path != null ? resolve(opts.path) : route.path
-          return absoluteUrl(path)
+          return abs(path)
         }
       }
     ]

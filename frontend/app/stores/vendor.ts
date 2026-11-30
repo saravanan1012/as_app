@@ -44,7 +44,7 @@ export const useVendorStore = defineStore('vendor', () => {
       const res = await api<VendorPublic>('/public/vendor')
       vendor.value = res.data
       if (res.data.slug) slug.value = res.data.slug
-      if (res.data.branding?.primary) {
+      if (import.meta.client && res.data.branding?.primary) {
         document.documentElement.style.setProperty('--ui-primary', res.data.branding.primary)
       }
     } catch (e: unknown) {

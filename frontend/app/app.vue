@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const vendor = useVendorStore()
+const abs = useAbsoluteUrl()
 
 useHead({
   link: [
@@ -21,7 +22,7 @@ useSeoMeta({
   description: () => vendor.tagline || vendor.blurb || `${vendor.brandName} — cotton & organic care`,
   ogTitle: () => vendor.brandName,
   ogDescription: () => vendor.tagline || vendor.blurb || `${vendor.brandName} — cotton & organic care`,
-  ogImage: () => absoluteUrl('/images/logo-180.png'),
+  ogImage: () => abs('/images/logo-180.png'),
   ogSiteName: () => vendor.brandName,
   twitterCard: 'summary_large_image'
 })
