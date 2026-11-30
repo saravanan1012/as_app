@@ -182,33 +182,95 @@ def store_meta(vendor: Vendor = Depends(require_store_vendor)):
 @router.get("/products")
 def list_products(
     search: str | None = None,
+    category: str | None = None,
+    min_price: float | None = Query(None, ge=0),
+    max_price: float | None = Query(None, ge=0),
+    min_rating: int | None = Query(None, ge=1, le=5),
     page: int = Query(1, ge=1),
-    page_size: int = Query(24, ge=1, le=100),
+    page_size: int = Query(50, ge=1, le=100),
     vendor: Vendor = Depends(require_store_vendor),
     db: Session = Depends(get_db),
 ):
-    q = select(Item).where(
+    rating_subq = (
+        select(
+            ItemReview.item_id.label("item_id"),
+            func.avg(ItemReview.rating).label("avg_rating"),
+            func.count(ItemReview.id).label("review_count"),
+        )
+        .where(ItemReview.vendor_id == vendor.id)
+        .group_by(ItemReview.item_id)
+        .subquery()
+    )
+
+    base_filters = [
         Item.vendor_id == vendor.id,
         Item.status == "ACTIVE",
         Item.is_sellable.is_(True),
         Item.is_online_sale.is_(True),
+    ]
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        base_filters.append(or_(Item.name.ilike(like), Item.code.ilike(like)))
+    if category and category.strip():
+        base_filters.append(Item.category == category.strip().upper())
+    if min_price is not None:
+        base_filters.append(Item.sale_price >= min_price)
+    if max_price is not None:
+        base_filters.append(Item.sale_price <= max_price)
+
+    q = (
+        select(Item, rating_subq.c.avg_rating, rating_subq.c.review_count)
+        .outerjoin(rating_subq, rating_subq.c.item_id == Item.id)
+        .where(*base_filters)
     )
-    if search:
-        like = f"%{search}%"
-        q = q.where(or_(Item.name.ilike(like), Item.code.ilike(like)))
-    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
-    rows = db.scalars(q.order_by(Item.id.desc()).offset((page - 1) * page_size).limit(page_size)).all()
+    if min_rating is not None:
+        # Items with no reviews are excluded when filtering by rating
+        q = q.where(rating_subq.c.avg_rating >= float(min_rating))
+
+    count_q = (
+        select(func.count(Item.id))
+        .select_from(Item)
+        .outerjoin(rating_subq, rating_subq.c.item_id == Item.id)
+        .where(*base_filters)
+    )
+    if min_rating is not None:
+        count_q = count_q.where(rating_subq.c.avg_rating >= float(min_rating))
+    total = db.scalar(count_q) or 0
+
+    rows = db.execute(
+        q.order_by(Item.id.desc()).offset((page - 1) * page_size).limit(page_size)
+    ).all()
     data = []
-    for it in rows:
+    for it, avg_rating, review_count in rows:
         d = row(it, PRODUCT_FIELDS)
         d["available_qty"] = available_qty(
             db, vendor_id=vendor.id, item_id=it.id, location_id=vendor.default_location_id
         )
+        d["avg_rating"] = round(float(avg_rating), 2) if avg_rating is not None else None
+        d["review_count"] = int(review_count or 0)
         data.append(d)
+
+    categories = list(
+        db.scalars(
+            select(Item.category)
+            .where(
+                Item.vendor_id == vendor.id,
+                Item.status == "ACTIVE",
+                Item.is_sellable.is_(True),
+                Item.is_online_sale.is_(True),
+                Item.category.is_not(None),
+                Item.category != "",
+            )
+            .distinct()
+            .order_by(Item.category)
+        ).all()
+    )
+
     return success(
         "Products",
         {
             "data": data,
+            "categories": categories,
             "pagination": {
                 "page": page,
                 "pageSize": page_size,

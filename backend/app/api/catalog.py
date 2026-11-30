@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthUser
 from app.api.serialize import row
 from app.api.vendor_scope import perm
+from app.core.pagination import apply_page, pagination_meta, parse_page_size
 from app.core.responses import error, success
 from app.db import get_db
 from app.models import Item, Location, Stock, TaxCategory
@@ -26,6 +27,15 @@ def _normalize_item_prices(*, sale_price: float, mrp: float | None) -> float:
     if mrp is None or float(mrp) <= 0:
         return sale
     return max(float(mrp), sale)
+
+
+def _normalize_category(category: str | None) -> str:
+    if category is None:
+        return "GENERAL"
+    cleaned = category.strip().upper()
+    if not cleaned:
+        return "GENERAL"
+    return cleaned[:50]
 
 
 class ItemIn(BaseModel):
@@ -99,20 +109,34 @@ class TaxPatch(BaseModel):
 def list_items(
     search: str | None = None,
     status: str | None = None,
+    is_online_sale: bool | None = None,
+    is_sellable: bool | None = None,
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: str = Query("50"),
     ctx: tuple[AuthUser, int] = Depends(perm("catalog.items.read")),
     db: Session = Depends(get_db),
 ):
     _, vendor_id = ctx
+    limit = parse_page_size(page_size)
     q = select(Item).where(Item.vendor_id == vendor_id)
     if status:
         q = q.where(Item.status == status.upper())
+    if is_online_sale is not None:
+        q = q.where(Item.is_online_sale.is_(is_online_sale))
+    if is_sellable is not None:
+        q = q.where(Item.is_sellable.is_(is_sellable))
     if search:
-        like = f"%{search}%"
+        like = f"%{search.strip()}%"
         q = q.where(or_(Item.name.ilike(like), Item.code.ilike(like)))
-    rows = db.scalars(q.order_by(Item.id.desc()).offset((page - 1) * page_size).limit(page_size)).all()
-    return success("Items fetched", {"data": [row(i, ITEM_FIELDS) for i in rows]})
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = db.scalars(apply_page(q.order_by(Item.id.desc()), page, limit)).all()
+    return success(
+        "Items fetched",
+        {
+            "data": [row(i, ITEM_FIELDS) for i in rows],
+            "pagination": pagination_meta(page, limit, total),
+        },
+    )
 
 
 @router.post("/items")
@@ -124,6 +148,7 @@ def create_item(
     user, vendor_id = ctx
     data = body.model_dump()
     data["mrp"] = _normalize_item_prices(sale_price=data["sale_price"], mrp=data.get("mrp"))
+    data["category"] = _normalize_category(data.get("category"))
     item = Item(vendor_id=vendor_id, **data)
     item.status = item.status.upper()
     db.add(item)
@@ -132,6 +157,26 @@ def create_item(
     db.commit()
     db.refresh(item)
     return success("Created", row(item, ITEM_FIELDS), status_code=201)
+
+
+@router.get("/items/categories")
+def list_item_categories(
+    ctx: tuple[AuthUser, int] = Depends(perm("catalog.items.read")),
+    db: Session = Depends(get_db),
+):
+    """Distinct product categories for the vendor (string values on items)."""
+    _, vendor_id = ctx
+    rows = db.scalars(
+        select(Item.category)
+        .where(
+            Item.vendor_id == vendor_id,
+            Item.category.is_not(None),
+            Item.category != "",
+        )
+        .distinct()
+        .order_by(Item.category)
+    ).all()
+    return success("Categories fetched", list(rows))
 
 
 @router.get("/items/{item_id}")
@@ -156,6 +201,8 @@ def patch_item(
         return error("Not found", status_code=404)
     old = row(item, ITEM_FIELDS)
     updates = body.model_dump(exclude_unset=True)
+    if "category" in updates:
+        updates["category"] = _normalize_category(updates["category"])
     old_sale = float(item.sale_price or 0)
     old_mrp = float(item.mrp or 0)
     if "sale_price" in updates and "mrp" not in updates:
@@ -208,15 +255,68 @@ def create_location(body: LocationIn, ctx: tuple[AuthUser, int] = Depends(perm("
 
 
 @router.get("/stock")
-def list_stock(ctx: tuple[AuthUser, int] = Depends(perm("stock.read")), db: Session = Depends(get_db)):
+def list_stock(
+    search: str | None = None,
+    item_id: int | None = None,
+    location_id: int | None = None,
+    page: int = Query(1, ge=1),
+    page_size: str = Query("50"),
+    ctx: tuple[AuthUser, int] = Depends(perm("stock.read")),
+    db: Session = Depends(get_db),
+):
     _, vendor_id = ctx
-    rows = db.scalars(select(Stock).where(Stock.vendor_id == vendor_id).order_by(Stock.id.desc())).all()
+    limit = parse_page_size(page_size)
+    q = select(Stock).where(Stock.vendor_id == vendor_id)
+    if item_id:
+        q = q.where(Stock.item_id == item_id)
+    if location_id:
+        q = q.where(Stock.location_id == location_id)
+    if search:
+        like = f"%{search.strip()}%"
+        q = q.join(Item, Item.id == Stock.item_id).where(
+            or_(Item.code.ilike(like), Item.name.ilike(like))
+        )
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = db.scalars(apply_page(q.order_by(Stock.id.desc()), page, limit)).all()
+    item_ids = {s.item_id for s in rows}
+    loc_ids = {s.location_id for s in rows}
+    items = {
+        i.id: i
+        for i in db.scalars(select(Item).where(Item.id.in_(item_ids))).all()
+    } if item_ids else {}
+    locs = {
+        loc.id: loc
+        for loc in db.scalars(select(Location).where(Location.id.in_(loc_ids))).all()
+    } if loc_ids else {}
     data = []
     for s in rows:
-        d = row(s, ["id", "vendor_id", "item_id", "location_id", "quantity_on_hand", "quantity_reserved", "reorder_level", "reorder_qty"])
+        d = row(
+            s,
+            [
+                "id",
+                "vendor_id",
+                "item_id",
+                "location_id",
+                "quantity_on_hand",
+                "quantity_reserved",
+                "reorder_level",
+                "reorder_qty",
+            ],
+        )
         d["quantity_available"] = s.quantity_on_hand - s.quantity_reserved
+        it = items.get(s.item_id)
+        loc = locs.get(s.location_id)
+        d["item_code"] = it.code if it else None
+        d["item_name"] = it.name if it else None
+        d["location_name"] = loc.name if loc else None
         data.append(d)
-    return success("Stock fetched", data)
+    return success(
+        "Stock fetched",
+        {
+            "data": data,
+            "pagination": pagination_meta(page, limit, total),
+        },
+    )
 
 
 @router.post("/stock")

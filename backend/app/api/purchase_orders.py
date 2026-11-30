@@ -2,18 +2,25 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthUser
 from app.api.serialize import row
 from app.api.vendor_scope import perm
+from app.core.pagination import apply_page, pagination_meta, parse_page_size
 from app.core.responses import error, success
 from app.db import get_db
-from app.models import GoodsReceipt, GoodsReceiptLine, PurchaseOrder, PurchaseOrderDetail
+from app.models import GoodsReceipt, GoodsReceiptLine, PurchaseOrder, PurchaseOrderDetail, Supplier
 from app.models.orders import PurchaseReturn, PurchaseReturnDetail
 from app.services.audit import write_audit
-from app.services.purchase_orders import PurchaseError, create_purchase_order, create_purchase_return, receive_grn
+from app.services.purchase_orders import (
+    PurchaseError,
+    create_purchase_order,
+    create_purchase_return,
+    mark_purchase_order_paid,
+    receive_grn,
+)
 
 router = APIRouter(tags=["purchase"])
 
@@ -81,6 +88,14 @@ class PrIn(BaseModel):
     items: list[PrLineIn]
 
 
+class PayPoIn(BaseModel):
+    payment_method: str = "CASH"
+    reference_number: str | None = None
+    notes: str | None = None
+    amount: float | None = None
+    transaction_date: date | None = None
+
+
 def _po_payload(db: Session, po: PurchaseOrder) -> dict:
     details = db.scalars(
         select(PurchaseOrderDetail).where(PurchaseOrderDetail.purchase_order_id == po.id)
@@ -91,17 +106,66 @@ def _po_payload(db: Session, po: PurchaseOrder) -> dict:
 @router.get("/purchase-orders")
 def list_pos(
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: str = Query("50"),
     status: str | None = None,
+    payment_status: str | None = None,
+    search: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    supplier_id: int | None = None,
     ctx: tuple[AuthUser, int] = Depends(perm("purchase.orders.read")),
     db: Session = Depends(get_db),
 ):
     _, vendor_id = ctx
+    limit = parse_page_size(page_size)
     q = select(PurchaseOrder).where(PurchaseOrder.vendor_id == vendor_id)
     if status:
         q = q.where(PurchaseOrder.status == status.upper())
-    rows = db.scalars(q.order_by(PurchaseOrder.id.desc()).offset((page - 1) * page_size).limit(page_size)).all()
-    return success("Purchase orders fetched", {"data": [row(p, PO_FIELDS) for p in rows]})
+    if payment_status:
+        q = q.where(PurchaseOrder.payment_status == payment_status.upper())
+    if supplier_id is not None:
+        q = q.where(PurchaseOrder.supplier_id == supplier_id)
+    if date_from:
+        q = q.where(PurchaseOrder.order_date >= date_from)
+    if date_to:
+        q = q.where(PurchaseOrder.order_date <= date_to)
+    if search:
+        like = f"%{search.strip()}%"
+        q = (
+            q.outerjoin(Supplier, Supplier.id == PurchaseOrder.supplier_id)
+            .where(
+                or_(
+                    PurchaseOrder.order_code.ilike(like),
+                    PurchaseOrder.supplier_invoice_number.ilike(like),
+                    Supplier.name.ilike(like),
+                    Supplier.code.ilike(like),
+                )
+            )
+            .distinct()
+        )
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = db.scalars(apply_page(q.order_by(PurchaseOrder.id.desc()), page, limit)).all()
+    supplier_ids = {p.supplier_id for p in rows}
+    suppliers = {}
+    if supplier_ids:
+        suppliers = {
+            s.id: s
+            for s in db.scalars(select(Supplier).where(Supplier.id.in_(supplier_ids))).all()
+        }
+    payload = []
+    for p in rows:
+        item = row(p, PO_FIELDS)
+        s = suppliers.get(p.supplier_id)
+        item["supplier_name"] = s.name if s else None
+        item["supplier_code"] = s.code if s else None
+        payload.append(item)
+    return success(
+        "Purchase orders fetched",
+        {
+            "data": payload,
+            "pagination": pagination_meta(page, limit, total),
+        },
+    )
 
 
 @router.get("/purchase-orders/{po_id}")
@@ -146,6 +210,69 @@ def create_po(
         db.rollback()
         return error(str(e), status_code=400)
     return success("Created", _po_payload(db, po), status_code=201)
+
+
+@router.post("/purchase-orders/{po_id}/pay")
+def pay_po(
+    po_id: int,
+    body: PayPoIn,
+    ctx: tuple[AuthUser, int] = Depends(perm("purchase.orders.write")),
+    db: Session = Depends(get_db),
+):
+    user, vendor_id = ctx
+    try:
+        po, tx = mark_purchase_order_paid(
+            db,
+            vendor_id=vendor_id,
+            po_id=po_id,
+            payment_method=body.payment_method,
+            reference_number=body.reference_number,
+            notes=body.notes,
+            amount=body.amount,
+            transaction_date=body.transaction_date,
+            created_by=user.email,
+        )
+        write_audit(
+            db,
+            vendor_id=vendor_id,
+            user=user,
+            action="PAY",
+            entity_type="PURCHASE_ORDER",
+            entity_id=po.id,
+            new_data={
+                "payment_status": po.payment_status,
+                "transaction_id": tx.id,
+                "amount": float(tx.amount),
+                "payment_method": tx.payment_method,
+            },
+        )
+        db.commit()
+        db.refresh(po)
+        db.refresh(tx)
+    except PurchaseError as e:
+        db.rollback()
+        return error(str(e), status_code=400)
+    return success(
+        "Paid",
+        {
+            "purchase_order": _po_payload(db, po),
+            "transaction": row(
+                tx,
+                [
+                    "id",
+                    "transaction_date",
+                    "type",
+                    "direction",
+                    "amount",
+                    "reference_type",
+                    "reference_id",
+                    "payment_method",
+                    "reference_number",
+                    "notes",
+                ],
+            ),
+        },
+    )
 
 
 @router.post("/purchase-orders/{po_id}/receive")

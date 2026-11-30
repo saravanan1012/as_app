@@ -252,7 +252,7 @@ def test_checkout_idempotent_payment_event(client):
 
     _logout(client)
     _login(client, "admin@as.com")
-    stock = client.get("/api/stock").json()["data"]
+    stock = client.get("/api/stock").json()["data"]["data"]
     row = next(s for s in stock if s["item_id"] == item_id)
     assert row["quantity_on_hand"] == 19
     assert row["quantity_reserved"] == 0

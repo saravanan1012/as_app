@@ -20,6 +20,7 @@ from app.models import (
     PurchaseReturnDetail,
     Supplier,
     TaxCategory,
+    Transaction,
     Vendor,
 )
 from app.models.orders import OrderStatusEvent
@@ -365,3 +366,48 @@ def create_purchase_return(
             )
     db.flush()
     return ret
+
+
+def mark_purchase_order_paid(
+    db: Session,
+    *,
+    vendor_id: int,
+    po_id: int,
+    payment_method: str = "CASH",
+    reference_number: str | None = None,
+    notes: str | None = None,
+    amount: float | None = None,
+    transaction_date: date | None = None,
+    created_by: str | None = None,
+) -> tuple[PurchaseOrder, Transaction]:
+    """Mark a PO paid and record an OUT ledger transaction."""
+    po = db.get(PurchaseOrder, po_id)
+    if not po or po.vendor_id != vendor_id:
+        raise PurchaseError("Purchase order not found")
+    if po.status == "CANCELLED":
+        raise PurchaseError("Cannot pay a cancelled purchase order")
+    if po.payment_status == "PAID":
+        raise PurchaseError("Purchase order already paid")
+
+    pay_amount = round_money(float(amount if amount is not None else po.total_purchase_cost))
+    if pay_amount <= 0:
+        raise PurchaseError("Payment amount must be greater than zero")
+
+    method = (payment_method or "CASH").upper()
+    po.payment_status = "PAID"
+    tx = Transaction(
+        vendor_id=vendor_id,
+        transaction_date=transaction_date or date.today(),
+        type="PURCHASE_PAYMENT",
+        direction="OUT",
+        amount=pay_amount,
+        reference_id=po.id,
+        reference_type="PURCHASE_ORDER",
+        payment_method=method,
+        reference_number=reference_number,
+        notes=notes or f"Payment for {po.order_code}",
+        created_by=created_by,
+    )
+    db.add(tx)
+    db.flush()
+    return po, tx

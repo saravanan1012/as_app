@@ -5,13 +5,13 @@ const { api } = useApi()
 const today = new Date().toISOString().slice(0, 10)
 
 const { data: itemsRes } = await useAdminAsyncData('so-items', () =>
-  api<{ data: Array<{ id: number, name: string, sale_price: number }> }>('/items?page_size=200')
+  api<{ data: Array<{ id: number, name: string, sale_price: number }> }>('/items?page_size=all')
 )
 const { data: locsRes } = await useAdminAsyncData('so-locs', () =>
   api<Array<{ id: number, name: string }>>('/locations')
 )
 const { data: custRes } = await useAdminAsyncData('so-cust', () =>
-  api<{ data: Array<{ id: number, name: string }> }>('/customers?page_size=200')
+  api<{ data: Array<{ id: number, name: string }> }>('/customers?page_size=all')
 )
 
 const items = computed(() => itemsRes.value?.data?.data || [])

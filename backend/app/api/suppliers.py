@@ -1,11 +1,12 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthUser
 from app.api.serialize import row
 from app.api.vendor_scope import perm
+from app.core.pagination import apply_page, pagination_meta, parse_page_size
 from app.core.responses import error, success
 from app.db import get_db
 from app.models import Supplier
@@ -35,10 +36,36 @@ class SupplierPatch(BaseModel):
 
 
 @router.get("")
-def list_suppliers(ctx: tuple[AuthUser, int] = Depends(perm("suppliers.read")), db: Session = Depends(get_db)):
+def list_suppliers(
+    search: str | None = None,
+    page: int = Query(1, ge=1),
+    page_size: str = Query("50"),
+    ctx: tuple[AuthUser, int] = Depends(perm("suppliers.read")),
+    db: Session = Depends(get_db),
+):
     _, vendor_id = ctx
-    rows = db.scalars(select(Supplier).where(Supplier.vendor_id == vendor_id).order_by(Supplier.id.desc())).all()
-    return success("Suppliers fetched", [row(s, FIELDS) for s in rows])
+    limit = parse_page_size(page_size)
+    q = select(Supplier).where(Supplier.vendor_id == vendor_id)
+    if search:
+        like = f"%{search.strip()}%"
+        q = q.where(
+            or_(
+                Supplier.code.ilike(like),
+                Supplier.name.ilike(like),
+                Supplier.phone.ilike(like),
+                Supplier.email.ilike(like),
+                Supplier.gstin.ilike(like),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = db.scalars(apply_page(q.order_by(Supplier.id.desc()), page, limit)).all()
+    return success(
+        "Suppliers fetched",
+        {
+            "data": [row(s, FIELDS) for s in rows],
+            "pagination": pagination_meta(page, limit, total),
+        },
+    )
 
 
 @router.post("")

@@ -7,11 +7,6 @@ watch(() => route.fullPath, () => {
   open.value = false
 })
 
-async function logout() {
-  await auth.logout()
-  await navigateTo('/login')
-}
-
 const links = computed(() => {
   const items = [
     { label: 'Orders', to: '/b2b/orders' },
@@ -44,14 +39,8 @@ const links = computed(() => {
         </NuxtLink>
       </div>
       <div class="flex items-center gap-2 text-sm">
-        <span class="hidden text-ink-muted sm:inline">{{ auth.user?.name }} · {{ auth.user?.role }}</span>
-        <button
-          type="button"
-          class="rounded-md bg-gold-300/50 px-2.5 py-1.5 hover:bg-gold-300"
-          @click="logout"
-        >
-          Logout
-        </button>
+        <span class="hidden text-ink-muted sm:inline">{{ auth.user?.role }}</span>
+        <UserProfileMenu />
       </div>
     </header>
 

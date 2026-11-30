@@ -1,17 +1,20 @@
 <script setup lang="ts">
-const auth = useAuthStore()
 const { visible } = useAdminNav()
 const open = ref(false)
+const collapsed = ref(false)
 const route = useRoute()
+
+onMounted(() => {
+  collapsed.value = localStorage.getItem('admin-sidebar-collapsed') === '1'
+})
+
+watch(collapsed, (value) => {
+  localStorage.setItem('admin-sidebar-collapsed', value ? '1' : '0')
+})
 
 watch(() => route.fullPath, () => {
   open.value = false
 })
-
-async function logout() {
-  await auth.logout()
-  await navigateTo('/login')
-}
 </script>
 
 <template>
@@ -26,6 +29,16 @@ async function logout() {
         >
           Menu
         </button>
+        <UButton
+          class="hidden md:inline-flex"
+          :icon="collapsed ? 'i-lucide-panel-left-open' : 'i-lucide-panel-left-close'"
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          :aria-label="collapsed ? 'Expand side menu' : 'Collapse side menu'"
+          :aria-expanded="!collapsed"
+          @click="collapsed = !collapsed"
+        />
         <NuxtLink
           to="/admin"
           class="font-display text-lg"
@@ -34,37 +47,39 @@ async function logout() {
         </NuxtLink>
       </div>
       <div class="flex items-center gap-2 text-sm">
-        <span class="hidden text-ink-muted sm:inline">{{ auth.user?.name }}</span>
         <NuxtLink
           to="/"
           class="rounded-md px-2 py-1.5 text-ink-muted hover:text-ink"
         >
           Site
         </NuxtLink>
-        <button
-          type="button"
-          class="rounded-md bg-gold-300/50 px-2.5 py-1.5 text-ink hover:bg-gold-300"
-          @click="logout"
-        >
-          Logout
-        </button>
+        <UserProfileMenu />
       </div>
     </header>
 
     <div class="mx-auto flex max-w-7xl">
       <aside
-        class="fixed inset-y-14 left-0 z-30 w-60 overflow-y-auto border-r border-gold-300/60 bg-gold-50 p-3 transition-transform md:static md:translate-x-0"
-        :class="open ? 'translate-x-0' : '-translate-x-full md:translate-x-0'"
+        class="fixed inset-y-14 left-0 z-30 overflow-y-auto border-r border-gold-300/60 bg-gold-50 p-3 transition-all duration-200 md:static md:translate-x-0"
+        :class="[
+          open ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
+          collapsed ? 'w-60 md:w-16' : 'w-60'
+        ]"
       >
         <nav class="flex flex-col gap-0.5">
           <NuxtLink
             v-for="item in visible"
             :key="item.to"
             :to="item.to"
-            class="rounded-md px-3 py-2.5 text-sm text-ink-muted hover:bg-gold-300/40 hover:text-ink"
+            class="flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm text-ink-muted hover:bg-gold-300/40 hover:text-ink"
+            :class="collapsed ? 'md:justify-center md:px-2' : ''"
             active-class="bg-gold-300/60 text-ink font-medium"
+            :title="item.label"
           >
-            {{ item.label }}
+            <UIcon
+              :name="item.icon"
+              class="size-4 shrink-0"
+            />
+            <span :class="collapsed ? 'md:hidden' : ''">{{ item.label }}</span>
           </NuxtLink>
         </nav>
       </aside>

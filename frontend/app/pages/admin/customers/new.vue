@@ -39,7 +39,7 @@ const { data: parentsRes, refresh: refreshParents } = await useAdminAsyncData(
     const all: Array<{ id: number, name: string, party_type: string }> = []
     for (const pt of parentTypes.value) {
       const res = await api<{ data: Array<{ id: number, name: string, party_type: string }> }>(
-        `/customers?party_type=${pt}&page_size=200`
+        `/customers?party_type=${pt}&page_size=all`
       )
       all.push(...(res.data?.data || []))
     }

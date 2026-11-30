@@ -2,12 +2,13 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthUser
 from app.api.serialize import row
 from app.api.vendor_scope import perm
+from app.core.pagination import apply_page, pagination_meta, parse_page_size
 from app.core.responses import error, success
 from app.db import get_db
 from copy import deepcopy
@@ -15,8 +16,31 @@ from copy import deepcopy
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import Activity, AuditLog, Customer, Item, Stock, Transaction, Vendor
+from app.models.orders import PurchaseOrder, SaleOrder
 
 router = APIRouter(tags=["ops"])
+
+
+def _tx_reference_labels(
+    db: Session, vendor_id: int, rows: list[Transaction]
+) -> dict[tuple[str, int], str]:
+    """Resolve SALE_ORDER / PURCHASE_ORDER reference ids to order_code labels."""
+    so_ids = {t.reference_id for t in rows if t.reference_type == "SALE_ORDER" and t.reference_id}
+    po_ids = {t.reference_id for t in rows if t.reference_type == "PURCHASE_ORDER" and t.reference_id}
+    labels: dict[tuple[str, int], str] = {}
+    if so_ids:
+        for so in db.scalars(
+            select(SaleOrder).where(SaleOrder.vendor_id == vendor_id, SaleOrder.id.in_(so_ids))
+        ).all():
+            labels[("SALE_ORDER", so.id)] = so.order_code
+    if po_ids:
+        for po in db.scalars(
+            select(PurchaseOrder).where(
+                PurchaseOrder.vendor_id == vendor_id, PurchaseOrder.id.in_(po_ids)
+            )
+        ).all():
+            labels[("PURCHASE_ORDER", po.id)] = po.order_code
+    return labels
 
 
 class TxIn(BaseModel):
@@ -192,17 +216,70 @@ def patch_tax_settings(
 
 
 @router.get("/transactions")
-def list_tx(ctx: tuple[AuthUser, int] = Depends(perm("transactions.read")), db: Session = Depends(get_db)):
+def list_tx(
+    search: str | None = None,
+    direction: str | None = None,
+    payment_method: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    page: int = Query(1, ge=1),
+    page_size: str = Query("50"),
+    ctx: tuple[AuthUser, int] = Depends(perm("transactions.read")),
+    db: Session = Depends(get_db),
+):
     _, vendor_id = ctx
-    rows = db.scalars(
-        select(Transaction)
-        .where(Transaction.vendor_id == vendor_id, Transaction.deleted_at.is_(None))
-        .order_by(Transaction.id.desc())
-        .limit(200)
-    ).all()
+    limit = parse_page_size(page_size)
+    q = select(Transaction).where(Transaction.vendor_id == vendor_id, Transaction.deleted_at.is_(None))
+    if direction:
+        q = q.where(Transaction.direction == direction.upper())
+    if payment_method:
+        q = q.where(Transaction.payment_method == payment_method.upper())
+    if date_from:
+        q = q.where(Transaction.transaction_date >= date_from)
+    if date_to:
+        q = q.where(Transaction.transaction_date <= date_to)
+    if search:
+        like = f"%{search.strip()}%"
+        q = q.where(
+            or_(
+                Transaction.notes.ilike(like),
+                Transaction.reference_type.ilike(like),
+                Transaction.reference_number.ilike(like),
+                Transaction.payment_method.ilike(like),
+                Transaction.type.ilike(like),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = list(db.scalars(apply_page(q.order_by(Transaction.id.desc()), page, limit)).all())
+    labels = _tx_reference_labels(db, vendor_id, rows)
+    data = []
+    for t in rows:
+        item = row(
+            t,
+            [
+                "id",
+                "transaction_date",
+                "type",
+                "direction",
+                "amount",
+                "reference_type",
+                "reference_id",
+                "reference_number",
+                "payment_method",
+                "notes",
+            ],
+        )
+        if t.reference_type and t.reference_id:
+            item["reference_label"] = labels.get((t.reference_type, t.reference_id))
+        else:
+            item["reference_label"] = None
+        data.append(item)
     return success(
         "Transactions fetched",
-        [row(t, ["id", "transaction_date", "type", "direction", "amount", "reference_type", "reference_id", "payment_method", "notes"]) for t in rows],
+        {
+            "data": data,
+            "pagination": pagination_meta(page, limit, total),
+        },
     )
 
 
@@ -248,26 +325,40 @@ def create_activity(body: ActivityIn, ctx: tuple[AuthUser, int] = Depends(perm("
 
 @router.get("/audit-logs")
 def list_audit(
+    search: str | None = None,
+    action: str | None = None,
+    entity_type: str | None = None,
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: str = Query("50"),
     ctx: tuple[AuthUser, int] = Depends(perm("audit.read")),
     db: Session = Depends(get_db),
 ):
     _, vendor_id = ctx
-    rows = db.scalars(
-        select(AuditLog)
-        .where(AuditLog.vendor_id == vendor_id)
-        .order_by(AuditLog.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    ).all()
+    limit = parse_page_size(page_size)
+    q = select(AuditLog).where(AuditLog.vendor_id == vendor_id)
+    if action:
+        q = q.where(AuditLog.action == action)
+    if entity_type:
+        q = q.where(AuditLog.entity_type == entity_type)
+    if search:
+        like = f"%{search.strip()}%"
+        q = q.where(
+            or_(
+                AuditLog.action.ilike(like),
+                AuditLog.entity_type.ilike(like),
+                AuditLog.user_name.ilike(like),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = db.scalars(apply_page(q.order_by(AuditLog.id.desc()), page, limit)).all()
     return success(
         "Audit logs fetched",
         {
             "data": [
                 row(a, ["id", "action", "entity_type", "entity_id", "user_name", "created_at", "old_data", "new_data"])
                 for a in rows
-            ]
+            ],
+            "pagination": pagination_meta(page, limit, total),
         },
     )
 

@@ -33,6 +33,7 @@ const form = reactive({
   sale_price: 0,
   mrp: 0,
   cost_price: 0,
+  category: 'GENERAL',
   is_online_sale: false,
   is_sellable: true,
   sale_price_includes_gst: true,
@@ -146,6 +147,30 @@ const taxOptions = computed(() => {
   ]
 })
 
+const { data: catsRes } = await useAdminAsyncData('item-categories', () =>
+  api<string[]>('/items/categories')
+)
+const categoryOptions = ref<string[]>([])
+
+function syncCategoryOptions(current?: string) {
+  const rows = Array.isArray(catsRes.value?.data) ? catsRes.value!.data : []
+  const set = new Set(rows.map(c => String(c).trim().toUpperCase()).filter(Boolean))
+  const cur = (current || form.category || '').trim().toUpperCase()
+  if (cur) set.add(cur)
+  categoryOptions.value = [...set].sort()
+}
+
+watch(catsRes, () => syncCategoryOptions(), { immediate: true })
+
+function onCreateCategory(item: string) {
+  const v = item.trim().toUpperCase()
+  if (!v) return
+  if (!categoryOptions.value.includes(v)) {
+    categoryOptions.value = [...categoryOptions.value, v].sort()
+  }
+  form.category = v
+}
+
 type PriceRow = { party_type: string, mode: string, value: number }
 const priceRows = reactive<PriceRow[]>([
   { party_type: 'DISTRIBUTOR', mode: 'PERCENT_OFF', value: 0 },
@@ -164,6 +189,7 @@ watch(item, (i) => {
   form.sale_price = Number(i.sale_price)
   form.mrp = Number(i.mrp ?? i.sale_price)
   form.cost_price = Number(i.cost_price)
+  form.category = (i.category || 'GENERAL').toString().trim().toUpperCase() || 'GENERAL'
   form.is_online_sale = !!i.is_online_sale
   form.is_sellable = !!i.is_sellable
   form.sale_price_includes_gst = i.sale_price_includes_gst !== false
@@ -173,6 +199,7 @@ watch(item, (i) => {
   lastLoadedSale = form.sale_price
   lastLoadedMrp = form.mrp
   mrpTouched.value = false
+  syncCategoryOptions(form.category)
 }, { immediate: true })
 
 watch(
@@ -204,7 +231,11 @@ async function save() {
   error.value = ''
   saving.value = true
   try {
-    await api(`/items/${id.value}`, { method: 'PATCH', body: { ...form } })
+    const body = {
+      ...form,
+      category: (form.category || 'GENERAL').trim().toUpperCase() || 'GENERAL'
+    }
+    await api(`/items/${id.value}`, { method: 'PATCH', body })
     await refresh()
   } catch (e: unknown) {
     error.value = (e as { data?: { message?: string } })?.data?.message || 'Failed'
@@ -303,6 +334,19 @@ async function savePrices() {
             { label: 'Inactive', value: 'INACTIVE' }
           ]"
           class="w-full"
+        />
+      </UFormField>
+      <UFormField
+        label="Category"
+        hint="Pick an existing category or type a new one"
+      >
+        <UInputMenu
+          v-model="form.category"
+          :items="categoryOptions"
+          create-item
+          placeholder="e.g. NAPKINS"
+          class="w-full"
+          @create="onCreateCategory"
         />
       </UFormField>
       <UFormField label="Tax category (GST %)">

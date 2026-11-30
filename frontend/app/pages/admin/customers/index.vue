@@ -3,25 +3,50 @@ definePageMeta({ layout: 'admin', middleware: ['admin'] })
 
 const auth = useAuthStore()
 const { api } = useApi()
+
 const partyType = ref('ALL')
 const acquisition = ref('ALL')
 const search = ref('')
+const page = ref(1)
+const pageSize = ref(ADMIN_DEFAULT_PAGE_SIZE)
+
+type CustomersListResponse = {
+  data: Array<Record<string, any>>
+  pagination?: {
+    page: number
+    pageSize: number
+    total: number
+    totalPages: number
+  }
+}
 
 const query = computed(() => {
   const p = new URLSearchParams()
+  p.set('page', String(page.value))
+  p.set('page_size', pageSize.value)
   if (partyType.value && partyType.value !== 'ALL') p.set('party_type', partyType.value)
   if (acquisition.value && acquisition.value !== 'ALL') p.set('acquisition_source', acquisition.value)
-  if (search.value) p.set('search', search.value)
-  p.set('page_size', '100')
+  if (search.value.trim()) p.set('search', search.value.trim())
   return p.toString()
 })
 
 const { data, refresh, status } = await useAdminAsyncData(
   'admin-customers',
-  () => api<{ data: Array<Record<string, any>> }>(`/customers?${query.value}`),
+  () => api<CustomersListResponse>(`/customers?${query.value}`),
   { watch: [query] }
 )
+
 const rows = computed(() => data.value?.data?.data || [])
+const pagination = computed(() => data.value?.data?.pagination)
+const total = computed(() => pagination.value?.total ?? 0)
+const totalPages = computed(() => pagination.value?.totalPages ?? 0)
+
+watch(
+  [search, partyType, acquisition, pageSize],
+  () => {
+    if (page.value !== 1) page.value = 1
+  }
+)
 </script>
 
 <template>
@@ -39,6 +64,11 @@ const rows = computed(() => data.value?.data?.data || [])
     </template>
 
     <div class="mb-6 flex flex-wrap gap-2">
+      <AdminSearchInput
+        v-model="search"
+        placeholder="Search name, phone, email"
+        @enter="refresh()"
+      />
       <USelect
         v-model="partyType"
         :items="[
@@ -63,11 +93,10 @@ const rows = computed(() => data.value?.data?.data || [])
         ]"
         class="w-40"
       />
-      <UInput
-        v-model="search"
-        placeholder="Search"
-        class="w-48"
-        @keyup.enter="refresh()"
+      <USelect
+        v-model="pageSize"
+        :items="[...ADMIN_PAGE_SIZE_OPTIONS]"
+        class="w-32"
       />
     </div>
 
@@ -101,12 +130,51 @@ const rows = computed(() => data.value?.data?.data || [])
           </p>
         </NuxtLink>
       </li>
-      <li
-        v-if="!rows.length && status !== 'pending'"
-        class="py-6 text-ink-muted"
-      >
-        No parties match.
-      </li>
     </ul>
+
+    <div
+      v-if="status !== 'pending' && total > 0"
+      class="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm"
+    >
+      <p class="text-ink-muted">
+        {{ total }} part{{ total === 1 ? 'y' : 'ies' }}
+        <span v-if="totalPages > 1"> · page {{ page }} of {{ totalPages }}</span>
+      </p>
+      <div
+        v-if="totalPages > 1"
+        class="flex gap-2"
+      >
+        <UButton
+          variant="outline"
+          size="sm"
+          :disabled="page <= 1"
+          @click="page = Math.max(1, page - 1)"
+        >
+          Previous
+        </UButton>
+        <UButton
+          variant="outline"
+          size="sm"
+          :disabled="page >= totalPages"
+          @click="page = Math.min(totalPages, page + 1)"
+        >
+          Next
+        </UButton>
+      </div>
+    </div>
+
+    <p
+      v-if="status !== 'pending' && !rows.length"
+      class="mt-6 text-ink-muted"
+    >
+      No parties match these filters.
+      <button
+        class="text-gold-800 underline"
+        type="button"
+        @click="refresh()"
+      >
+        Refresh
+      </button>
+    </p>
   </AdminPage>
 </template>

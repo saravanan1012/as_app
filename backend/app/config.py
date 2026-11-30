@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: str = "lax"
     auth_url: str = "http://localhost:8000"
+    # Public frontend URL used in password-reset emails
+    app_url: str = "http://localhost:3000"
 
     cors_origins: str = "http://localhost:3000,http://localhost:3001"
 

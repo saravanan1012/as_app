@@ -78,8 +78,8 @@ const accountItems = computed(() => {
 async function submitPassword() {
   passwordError.value = ''
   passwordHint.value = ''
-  if (newPassword.value.length < 6) {
-    passwordError.value = 'New password must be at least 6 characters.'
+  if (newPassword.value.length < 8) {
+    passwordError.value = 'New password must be at least 8 characters.'
     return
   }
   if (newPassword.value !== confirmPassword.value) {
@@ -235,7 +235,7 @@ async function submitPassword() {
               v-model="newPassword"
               type="password"
               required
-              minlength="6"
+              minlength="8"
               autocomplete="new-password"
               class="w-full"
             />
@@ -245,7 +245,7 @@ async function submitPassword() {
               v-model="confirmPassword"
               type="password"
               required
-              minlength="6"
+              minlength="8"
               autocomplete="new-password"
               class="w-full"
             />

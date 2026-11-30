@@ -45,11 +45,39 @@ const taxOptions = computed(() => {
   ]
 })
 
+const { data: catsRes } = await useAdminAsyncData('new-item-categories', () =>
+  api<string[]>('/items/categories')
+)
+const categoryOptions = ref<string[]>([])
+watch(
+  catsRes,
+  (res) => {
+    const rows = Array.isArray(res?.data) ? res.data : []
+    const set = new Set(rows.map(c => String(c).trim().toUpperCase()).filter(Boolean))
+    if (form.category) set.add(form.category.trim().toUpperCase())
+    categoryOptions.value = [...set].sort()
+  },
+  { immediate: true }
+)
+
+function onCreateCategory(item: string) {
+  const v = item.trim().toUpperCase()
+  if (!v) return
+  if (!categoryOptions.value.includes(v)) {
+    categoryOptions.value = [...categoryOptions.value, v].sort()
+  }
+  form.category = v
+}
+
 async function submit() {
   error.value = ''
   loading.value = true
   try {
-    const res = await api<{ id: number }>('/items', { method: 'POST', body: { ...form } })
+    const body = {
+      ...form,
+      category: (form.category || 'GENERAL').trim().toUpperCase() || 'GENERAL'
+    }
+    const res = await api<{ id: number }>('/items', { method: 'POST', body })
     await navigateTo(`/admin/items/${res.data.id}`)
   } catch (e: unknown) {
     error.value = (e as { data?: { message?: string } })?.data?.message || 'Failed'
@@ -124,6 +152,19 @@ async function submit() {
         <UInput
           v-model="form.unit_of_measure"
           class="w-full"
+        />
+      </UFormField>
+      <UFormField
+        label="Category"
+        hint="Pick an existing category or type a new one"
+      >
+        <UInputMenu
+          v-model="form.category"
+          :items="categoryOptions"
+          create-item
+          placeholder="e.g. NAPKINS"
+          class="w-full"
+          @create="onCreateCategory"
         />
       </UFormField>
       <UFormField label="Tax category (GST %)">

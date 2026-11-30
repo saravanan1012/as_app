@@ -11,7 +11,8 @@ from app.core.security import create_access_token, hash_password, verify_passwor
 from app.core.vendor_context import VendorContext
 from app.db import get_db
 from app.models import User
-from app.schemas.auth import ChangePasswordRequest, LoginRequest, UserOut
+from app.schemas.auth import ChangePasswordRequest, LoginRequest, ResetPasswordRequest, UserOut
+from app.services.password_reset import apply_reset_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -128,4 +129,16 @@ def change_password(
         return error("New password must be different", status_code=400)
     db_user.password = hash_password(body.new_password)
     db.commit()
+    return success("Password updated", {"ok": True})
+
+
+@router.post("/reset-password")
+def reset_password(body: ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Public: set a new password using a one-time email token."""
+    try:
+        apply_reset_password(db, raw_token=body.token, new_password=body.new_password)
+        db.commit()
+    except ValueError as e:
+        db.rollback()
+        return error(str(e), status_code=400)
     return success("Password updated", {"ok": True})

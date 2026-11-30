@@ -2,12 +2,13 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthUser
 from app.api.serialize import row
 from app.api.vendor_scope import perm
+from app.core.pagination import apply_page, pagination_meta, parse_page_size
 from app.core.responses import error, success
 from app.db import get_db
 from app.models import Customer, CustomerAddress, User
@@ -89,11 +90,12 @@ def list_customers(
     parent_id: int | None = None,
     search: str | None = None,
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: str = Query("50"),
     ctx: tuple[AuthUser, int] = Depends(perm("customers.read")),
     db: Session = Depends(get_db),
 ):
     user, vendor_id = ctx
+    limit = parse_page_size(page_size)
     q = select(Customer).where(Customer.vendor_id == vendor_id)
     if party_type:
         q = q.where(Customer.party_type == party_type.upper())
@@ -102,7 +104,7 @@ def list_customers(
     if parent_id is not None:
         q = q.where(Customer.parent_id == parent_id)
     if search:
-        like = f"%{search}%"
+        like = f"%{search.strip()}%"
         q = q.where(
             or_(
                 Customer.name.ilike(like),
@@ -110,7 +112,8 @@ def list_customers(
                 Customer.phone.ilike(like),
             )
         )
-    rows = db.scalars(q.order_by(Customer.id.desc()).offset((page - 1) * page_size).limit(page_size)).all()
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = db.scalars(apply_page(q.order_by(Customer.id.desc()), page, limit)).all()
     parents = _parent_map(db, list(rows))
     payload = []
     for c in rows:
@@ -123,7 +126,7 @@ def list_customers(
         "Customers fetched",
         {
             "data": payload,
-            "pagination": {"page": page, "pageSize": page_size},
+            "pagination": pagination_meta(page, limit, total),
         },
     )
 

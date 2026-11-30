@@ -67,6 +67,102 @@ def test_store_gate_and_catalog(client):
 
 
 @pytest.mark.usefixtures("db_ready")
+def test_store_products_filters_and_pagination(client):
+    _enable_store(client, enabled=True)
+    _login(client)
+    suf = _uid()
+
+    cheap = client.post(
+        "/api/items",
+        json={
+            "code": f"CHP{suf}",
+            "name": f"Cheap Napkin {suf}",
+            "sale_price": 50,
+            "category": "NAPKINS",
+            "is_online_sale": True,
+        },
+    )
+    assert cheap.status_code == 201, cheap.text
+    cheap_id = cheap.json()["data"]["id"]
+
+    pricey = client.post(
+        "/api/items",
+        json={
+            "code": f"PRC{suf}",
+            "name": f"Pricey Towel {suf}",
+            "sale_price": 500,
+            "category": "TOWELS",
+            "is_online_sale": True,
+        },
+    )
+    assert pricey.status_code == 201, pricey.text
+    pricey_id = pricey.json()["data"]["id"]
+
+    client.post("/api/auth/logout")
+    email = f"filt_{suf}@example.com"
+    reg = client.post(
+        "/api/store/auth/register",
+        headers=_headers(),
+        json={"email": email, "password": "User@123", "name": "Filter Buyer"},
+    )
+    assert reg.status_code == 201, reg.text
+    _login(client, email)
+    rev = client.post(
+        f"/api/store/products/{cheap_id}/reviews",
+        headers=_headers(),
+        json={"rating": 5, "comment": "Nice"},
+    )
+    assert rev.status_code in (200, 201), rev.text
+    client.post("/api/auth/logout")
+
+    by_cat = client.get("/api/store/products?category=napkins", headers=_headers())
+    assert by_cat.status_code == 200, by_cat.text
+    body = by_cat.json()["data"]
+    assert "NAPKINS" in body["categories"]
+    codes = {p["code"] for p in body["data"]}
+    assert f"CHP{suf}" in codes
+    assert f"PRC{suf}" not in codes
+
+    by_price = client.get(
+        "/api/store/products?min_price=100&max_price=600",
+        headers=_headers(),
+    )
+    assert by_price.status_code == 200
+    price_codes = {p["code"] for p in by_price.json()["data"]["data"]}
+    assert f"PRC{suf}" in price_codes
+    assert f"CHP{suf}" not in price_codes
+
+    by_search = client.get(
+        f"/api/store/products?search=Cheap+Napkin+{suf}",
+        headers=_headers(),
+    )
+    assert by_search.status_code == 200
+    search_codes = {p["code"] for p in by_search.json()["data"]["data"]}
+    assert f"CHP{suf}" in search_codes
+
+    by_rating = client.get("/api/store/products?min_rating=4", headers=_headers())
+    assert by_rating.status_code == 200
+    rated = {p["code"]: p for p in by_rating.json()["data"]["data"]}
+    assert f"CHP{suf}" in rated
+    assert rated[f"CHP{suf}"]["avg_rating"] is not None
+    assert rated[f"CHP{suf}"]["avg_rating"] >= 4
+    assert f"PRC{suf}" not in rated
+
+    page1 = client.get("/api/store/products?page=1&page_size=1", headers=_headers())
+    assert page1.status_code == 200
+    pag = page1.json()["data"]["pagination"]
+    assert pag["page"] == 1
+    assert pag["pageSize"] == 1
+    assert pag["total"] >= 2
+    assert pag["totalPages"] >= 2
+    assert len(page1.json()["data"]["data"]) == 1
+
+    default_ps = client.get("/api/store/products", headers=_headers())
+    assert default_ps.status_code == 200
+    assert default_ps.json()["data"]["pagination"]["pageSize"] == 50
+
+
+@pytest.mark.usefixtures("db_ready")
 def test_cod_checkout_and_offer(client):
     _enable_store(client, enabled=True)
     _login(client)
@@ -141,7 +237,7 @@ def test_cod_checkout_and_offer(client):
     stock = client.post("/api/auth/logout")
     _login(client)
     stock = client.get("/api/stock")
-    qty = next(s["quantity_on_hand"] for s in stock.json()["data"] if s["item_id"] == item_id)
+    qty = next(s["quantity_on_hand"] for s in stock.json()["data"]["data"] if s["item_id"] == item_id)
     assert qty == 49
 
 
@@ -245,7 +341,7 @@ def test_razorpay_mock_reserve_and_verify(client):
     client.post("/api/auth/logout")
     _login(client)
     stock = client.get("/api/stock")
-    row = next(s for s in stock.json()["data"] if s["item_id"] == item_id)
+    row = next(s for s in stock.json()["data"]["data"] if s["item_id"] == item_id)
     assert row["quantity_on_hand"] == 10
     assert row["quantity_reserved"] == 2
 
@@ -289,7 +385,7 @@ def test_razorpay_mock_reserve_and_verify(client):
     client.post("/api/auth/logout")
     _login(client)
     stock = client.get("/api/stock")
-    row = next(s for s in stock.json()["data"] if s["item_id"] == item_id)
+    row = next(s for s in stock.json()["data"]["data"] if s["item_id"] == item_id)
     assert row["quantity_on_hand"] == 8
     assert row["quantity_reserved"] == 0
 

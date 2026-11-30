@@ -152,6 +152,35 @@ async function downloadInvoice() {
     </dl>
 
     <section
+      v-if="order.shipping_name || order.shipping_street || order.shipping_phone"
+      class="mt-8 max-w-md space-y-2 rounded-lg border border-gold-300/60 p-4"
+    >
+      <h2 class="font-display text-lg">
+        Ship to
+      </h2>
+      <address class="not-italic text-sm leading-relaxed">
+        <p
+          v-if="order.shipping_name"
+          class="font-medium"
+        >
+          {{ order.shipping_name }}
+        </p>
+        <p v-if="order.shipping_street">
+          {{ order.shipping_street }}
+        </p>
+        <p v-if="order.shipping_city || order.shipping_state || order.shipping_zip">
+          {{ [order.shipping_city, order.shipping_state, order.shipping_zip].filter(Boolean).join(', ') }}
+        </p>
+        <p
+          v-if="order.shipping_phone"
+          class="mt-1 text-ink-muted"
+        >
+          Phone: {{ order.shipping_phone }}
+        </p>
+      </address>
+    </section>
+
+    <section
       v-if="order.status !== 'CANCELLED' && order.fulfillment_status !== 'SHIPPED'"
       class="mt-8 max-w-md space-y-3 rounded-lg border border-gold-300/60 p-4"
     >

@@ -57,7 +57,7 @@ const { data: parentsRes, refresh: refreshParents } = await useAdminAsyncData(
     if (!parentTypes.value.length) return { data: { data: [] as PartySummary[] } }
     const all: PartySummary[] = []
     for (const pt of parentTypes.value) {
-      const res = await api<{ data: PartySummary[] }>(`/customers?party_type=${pt}&page_size=200`)
+      const res = await api<{ data: PartySummary[] }>(`/customers?party_type=${pt}&page_size=all`)
       all.push(...(res.data?.data || []).filter(p => p.id !== id.value))
     }
     return { data: { data: all } }

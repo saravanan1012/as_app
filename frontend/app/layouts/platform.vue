@@ -1,10 +1,4 @@
 <script setup lang="ts">
-const auth = useAuthStore()
-
-async function logout() {
-  await auth.logout()
-  await navigateTo('/login')
-}
 </script>
 
 <template>
@@ -25,14 +19,7 @@ async function logout() {
         >
           Site
         </UButton>
-        <UButton
-          size="sm"
-          color="neutral"
-          variant="soft"
-          @click="logout"
-        >
-          Logout
-        </UButton>
+        <UserProfileMenu />
       </div>
     </header>
     <main class="mx-auto max-w-6xl px-3 py-6 sm:px-6 sm:py-10">

@@ -5,10 +5,45 @@ const auth = useAuthStore()
 const { api } = useApi()
 const showNew = ref(false)
 
-const { data, refresh, status } = await useAdminAsyncData('admin-suppliers', () =>
-  api<Array<Record<string, any>>>('/suppliers')
+const search = ref('')
+const page = ref(1)
+const pageSize = ref(ADMIN_DEFAULT_PAGE_SIZE)
+
+type SuppliersListResponse = {
+  data: Array<Record<string, any>>
+  pagination?: {
+    page: number
+    pageSize: number
+    total: number
+    totalPages: number
+  }
+}
+
+const query = computed(() => {
+  const p = new URLSearchParams()
+  p.set('page', String(page.value))
+  p.set('page_size', pageSize.value)
+  if (search.value.trim()) p.set('search', search.value.trim())
+  return p.toString()
+})
+
+const { data, refresh, status } = await useAdminAsyncData(
+  'admin-suppliers',
+  () => api<SuppliersListResponse>(`/suppliers?${query.value}`),
+  { watch: [query] }
 )
-const rows = computed(() => data.value?.data || [])
+
+const rows = computed(() => data.value?.data?.data || [])
+const pagination = computed(() => data.value?.data?.pagination)
+const total = computed(() => pagination.value?.total ?? 0)
+const totalPages = computed(() => pagination.value?.totalPages ?? 0)
+
+watch(
+  [search, pageSize],
+  () => {
+    if (page.value !== 1) page.value = 1
+  }
+)
 
 const form = reactive({
   code: '',
@@ -104,12 +139,26 @@ async function submit() {
       </UButton>
     </form>
 
+    <div class="mb-6 flex flex-wrap gap-2">
+      <AdminSearchInput
+        v-model="search"
+        placeholder="Search code, name, phone…"
+        @enter="refresh()"
+      />
+      <USelect
+        v-model="pageSize"
+        :items="[...ADMIN_PAGE_SIZE_OPTIONS]"
+        class="w-32"
+      />
+    </div>
+
     <p
       v-if="status === 'pending'"
       class="text-ink-muted"
     >
       Loading…
     </p>
+
     <ul class="divide-y divide-gold-300/60 border-y border-gold-300/60">
       <li
         v-for="r in rows"
@@ -124,12 +173,51 @@ async function submit() {
           {{ r.phone || '—' }} · {{ r.gstin || 'no GSTIN' }}
         </p>
       </li>
-      <li
-        v-if="!rows.length && status !== 'pending'"
-        class="py-4 text-ink-muted"
-      >
-        No suppliers.
-      </li>
     </ul>
+
+    <div
+      v-if="status !== 'pending' && total > 0"
+      class="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm"
+    >
+      <p class="text-ink-muted">
+        {{ total }} supplier{{ total === 1 ? '' : 's' }}
+        <span v-if="totalPages > 1"> · page {{ page }} of {{ totalPages }}</span>
+      </p>
+      <div
+        v-if="totalPages > 1"
+        class="flex gap-2"
+      >
+        <UButton
+          variant="outline"
+          size="sm"
+          :disabled="page <= 1"
+          @click="page = Math.max(1, page - 1)"
+        >
+          Previous
+        </UButton>
+        <UButton
+          variant="outline"
+          size="sm"
+          :disabled="page >= totalPages"
+          @click="page = Math.min(totalPages, page + 1)"
+        >
+          Next
+        </UButton>
+      </div>
+    </div>
+
+    <p
+      v-if="status !== 'pending' && !rows.length"
+      class="mt-6 text-ink-muted"
+    >
+      No suppliers match these filters.
+      <button
+        class="text-gold-800 underline"
+        type="button"
+        @click="refresh()"
+      >
+        Refresh
+      </button>
+    </p>
   </AdminPage>
 </template>

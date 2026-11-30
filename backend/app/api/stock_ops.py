@@ -2,12 +2,13 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthUser
 from app.api.serialize import row
 from app.api.vendor_scope import perm
+from app.core.pagination import apply_page, pagination_meta, parse_page_size
 from app.core.responses import error, success
 from app.db import get_db
 from app.models import Item, Location, StockMovement
@@ -34,22 +35,36 @@ class AdjIn(BaseModel):
 
 @router.get("/stock-movements")
 def list_movements(
+    search: str | None = None,
     item_id: int | None = None,
     location_id: int | None = None,
+    reason: str | None = None,
     page: int = Query(1, ge=1),
-    page_size: int = Query(50, ge=1, le=200),
+    page_size: str = Query("50"),
     ctx: tuple[AuthUser, int] = Depends(perm("stock.read")),
     db: Session = Depends(get_db),
 ):
     _, vendor_id = ctx
+    limit = parse_page_size(page_size)
     q = select(StockMovement).where(StockMovement.vendor_id == vendor_id)
     if item_id:
         q = q.where(StockMovement.item_id == item_id)
     if location_id:
         q = q.where(StockMovement.location_id == location_id)
-    rows = db.scalars(
-        q.order_by(StockMovement.id.desc()).offset((page - 1) * page_size).limit(page_size)
-    ).all()
+    if reason:
+        q = q.where(StockMovement.reason == reason.upper())
+    if search:
+        like = f"%{search.strip()}%"
+        q = q.outerjoin(Item, Item.id == StockMovement.item_id).where(
+            or_(
+                StockMovement.reason.ilike(like),
+                StockMovement.reference_type.ilike(like),
+                Item.code.ilike(like),
+                Item.name.ilike(like),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = db.scalars(apply_page(q.order_by(StockMovement.id.desc()), page, limit)).all()
     return success(
         "Stock movements",
         {
@@ -70,7 +85,8 @@ def list_movements(
                     ],
                 )
                 for m in rows
-            ]
+            ],
+            "pagination": pagination_meta(page, limit, total),
         },
     )
 

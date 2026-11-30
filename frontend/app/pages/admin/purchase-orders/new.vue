@@ -4,14 +4,16 @@ definePageMeta({ layout: 'admin', middleware: ['admin'] })
 const { api } = useApi()
 const today = new Date().toISOString().slice(0, 10)
 const { data: itemsRes } = await useAdminAsyncData('po-items', () =>
-  api<{ data: Array<{ id: number, name: string, cost_price: number }> }>('/items?page_size=200')
+  api<{ data: Array<{ id: number, name: string, cost_price: number }> }>('/items?page_size=all')
 )
 const { data: locsRes } = await useAdminAsyncData('po-locs', () => api<Array<{ id: number, name: string }>>('/locations'))
-const { data: supRes } = await useAdminAsyncData('po-sup', () => api<Array<{ id: number, name: string }>>('/suppliers'))
+const { data: supRes } = await useAdminAsyncData('po-sup', () =>
+  api<{ data: Array<{ id: number, name: string }> }>('/suppliers?page_size=all')
+)
 
 const items = computed(() => itemsRes.value?.data?.data || [])
 const locs = computed(() => locsRes.value?.data || [])
-const suppliers = computed(() => supRes.value?.data || [])
+const suppliers = computed(() => supRes.value?.data?.data || [])
 
 const form = reactive({
   order_code: `PO-${Date.now()}`,

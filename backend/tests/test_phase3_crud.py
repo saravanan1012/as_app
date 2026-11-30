@@ -181,6 +181,35 @@ def test_items_stock_isolation(client):
 
 
 @pytest.mark.usefixtures("db_ready")
+def test_item_categories_list_and_normalize(client):
+    _login_admin(client)
+    suf = _uid()
+    created = client.post(
+        "/api/items",
+        json={
+            "code": f"CAT-{suf}",
+            "name": f"Category Item {suf}",
+            "sale_price": 10,
+            "category": "  napkins  ",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["data"]["category"] == "NAPKINS"
+
+    cats = client.get("/api/items/categories")
+    assert cats.status_code == 200, cats.text
+    assert "NAPKINS" in cats.json()["data"]
+
+    item_id = created.json()["data"]["id"]
+    patched = client.patch(f"/api/items/{item_id}", json={"category": "towels"})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["data"]["category"] == "TOWELS"
+
+    cats2 = client.get("/api/items/categories")
+    assert "TOWELS" in cats2.json()["data"]
+
+
+@pytest.mark.usefixtures("db_ready")
 def test_vendor_dashboard_and_supplier(client):
     _login_admin(client)
     dash = client.get("/api/dashboard")
